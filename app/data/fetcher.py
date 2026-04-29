@@ -13,10 +13,27 @@ def get_stock_data(tickers):
     for ticker in tickers:
         try:
             stock = yf.Ticker(ticker)
-            # Fetching 1 month of data for better candlestick charts
-            hist = stock.history(period="1mo", interval="1d")
+            # Fetching 1 year of data for better candlestick charts and to calculate 50-day SMAs
+            hist = stock.history(period="1y", interval="1d")
 
             if not hist.empty:
+                # --- Native TA-Lib Equivalent Calculations ---
+                
+                # Simple Moving Averages
+                hist['SMA_20'] = hist['Close'].rolling(window=20).mean()
+                hist['SMA_50'] = hist['Close'].rolling(window=50).mean()
+                
+                # MAE (Moving Average Envelopes) - 5% above/below 20 SMA
+                hist['MAE_Upper'] = hist['SMA_20'] * 1.05
+                hist['MAE_Lower'] = hist['SMA_20'] * 0.95
+                
+                # RSI (Relative Strength Index 14-day)
+                delta = hist['Close'].diff()
+                gain = (delta.where(delta > 0, 0)).rolling(window=14).mean()
+                loss = (-delta.where(delta < 0, 0)).rolling(window=14).mean()
+                rs = gain / loss
+                hist['RSI_14'] = 100 - (100 / (1 + rs))
+
                 latest = hist["Close"].iloc[-1]
                 high = hist["High"].max()
                 low = hist["Low"].min()

@@ -1,6 +1,13 @@
 import streamlit as st
 import plotly.graph_objects as go
 from datetime import datetime
+import pandas as pd
+
+# Internal module imports
+from analysis.pipeline import StrategyPipeline
+from analysis.strategies import SMACrossoverStrategy, RSIReversalStrategy, MAEBounceStrategy
+from trading.broker import SimulatedBroker
+from ui.screener import render_screener_tab
 
 def format_large_number(num):
     if num is None or not isinstance(num, (int, float)): return "N/A"
@@ -31,11 +38,13 @@ def render_dashboard(stock_data):
     st.markdown("---")
 
     # --- TABBED INTERFACE ---
-    tab1, tab2, tab3, tab4 = st.tabs([
+    tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs([
         "📊 Watchlist Overview", 
         "🔬 Deep Dive Analysis", 
         "📰 News & Signals", 
-        "💼 My Portfolio (Setup)"
+        "💼 My Portfolio (Setup)",
+        "⚙️ Algo Engine & Journal",
+        "🔍 Market Screener"
     ])
 
     # TAB 1: WATCHLIST OVERVIEW
@@ -133,3 +142,84 @@ def render_dashboard(stock_data):
             "Avg Price": ["₹2,500", "₹3,200", "-"],
             "Current P&L": ["+12%", "-2%", "-"]
         })
+
+    # TAB 5: ALGO ENGINE & JOURNAL
+    with tab5:
+        st.subheader("⚙️ Quantitative Strategy Simulation")
+        st.info("Run backtests on specific stocks to see how a strategy would have performed over the last year.")
+
+        # Setup Pipeline and Broker
+        broker = SimulatedBroker()
+        pipeline = StrategyPipeline()
+        
+        # UI: Pick Strategy, Stock, and Position Size
+        col1, col2, col3 = st.columns(3)
+        with col1:
+            strategy_choice = st.selectbox(
+                "1. Select Strategy:", 
+                ["SMA Crossover (20/50)", "RSI Reversal", "MAE Bounce"]
+            )
+        with col2:
+            sim_ticker = st.selectbox("2. Select Asset to Simulate:", list(valid_stocks.keys()))
+        with col3:
+            # New input for actual position sizing!
+            sim_shares = st.number_input("3. Number of Shares:", min_value=1, value=10, step=1)
+        
+        # Set the strategy
+        if strategy_choice == "SMA Crossover (20/50)":
+            pipeline.set_strategy(SMACrossoverStrategy())
+        elif strategy_choice == "RSI Reversal":
+            pipeline.set_strategy(RSIReversalStrategy())
+        else:
+            pipeline.set_strategy(MAEBounceStrategy())
+
+        col_run, col_clear = st.columns([1, 4])
+        # Execution Button
+        with col_run:
+            if st.button("🚀 Run Backtest", type="primary"):
+                with st.spinner(f"Simulating {strategy_choice} on {sim_ticker} with {sim_shares} shares..."):
+                    info = valid_stocks[sim_ticker]
+                    df = info['history']
+                    
+                    # 1. Pipeline generates signals
+                    signals_df = pipeline.run(df)
+                    
+                    # 2. Broker runs the full historical simulation (now passing shares!)
+                    broker.run_simulation(sim_ticker, signals_df, df, shares=sim_shares)
+                    
+                st.success("Simulation complete! Check opportunity summary and journal.")
+        
+        with col_clear:
+            if st.button("🗑️ Clear Journal"):
+                broker.clear_journal()
+                st.rerun()
+
+        st.divider()
+
+        # DISPLAY OPPORTUNITY SUMMARY IF AVAILABLE
+        summary = broker.get_summary()
+        if summary:
+            st.subheader("📊 Opportunity Summary")
+            s1, s2, s3 = st.columns(3)
+            
+            s1.metric("Total Closed Trades", summary["Total Closed Trades"])
+            
+            pnl_val = summary["Total PnL"]
+            pnl_color = "normal" if pnl_val >= 0 else "inverse"
+            pnl_label = f"₹{pnl_val:,.2f}"
+            s2.metric("Net Profit / Loss", pnl_label, delta="Profitable" if pnl_val >= 0 else "Loss", delta_color=pnl_color)
+            
+            s3.metric("Win Rate", f"{summary['Win Rate']:.1f}%")
+            st.divider()
+
+        st.subheader("📓 Paper Trading Journal")
+        journal = broker.get_journal()
+        if journal:
+            journal_df = pd.DataFrame(journal)
+            st.dataframe(journal_df, use_container_width=True)
+        else:
+            st.write("No trades logged yet. Run a backtest to generate historical signals.")
+
+    # TAB 6: MARKET SCREENER
+    with tab6:
+        render_screener_tab()

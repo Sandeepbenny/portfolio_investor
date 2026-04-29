@@ -17,6 +17,10 @@ st.set_page_config(page_title="Pro Investment Terminal", page_icon="📈", layou
 if "custom_tickers" not in st.session_state:
     st.session_state["custom_tickers"] = []
 
+# Initialize Trade Journal for Broker
+if "trade_journal" not in st.session_state:
+    st.session_state["trade_journal"] = []
+
 st.sidebar.title("📈 Pro Terminal")
 st.sidebar.caption("Advanced Market Intelligence")
 
